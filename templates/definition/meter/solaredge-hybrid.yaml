@@ -32,6 +32,18 @@ params:
   - preset: battery-params
   - name: maxdischargepower
     default: 5000
+  - name: circuitmargin
+    type: int
+    unit: W
+    default: 500
+    usages: ["battery"]
+    description:
+      en: Circuit power margin
+      de: Leistungsreserve Stromkreis
+    help:
+      en: Reserve kept below the maximum power of the main circuit while charging the battery from the grid.
+      de: Reserve unterhalb der maximalen Leistung des Hauptstromkreises beim Netzladen des Speichers.
+    advanced: true
   - name: watchdog
     default: 60s
   - name: timeout
@@ -390,17 +402,20 @@ render: |
         set:
           source: sequence
           set:
-          - source: const
-            value: 3 # Charge from PV+AC according to the max battery power
-            set:
-              source: modbus
-              {{- include "modbus" . | indent 12 }}
-              register:
-                address: 0xE00D # StorageRemoteCtrl_CommandMode
-                type: writesingle
-                encoding: uint16
+          # limit first: if it cannot be determined, the mode is not switched to charge
           - source: go
             in:
+              - name: available
+                type: float
+                config:
+                  source: http
+                  uri: http://127.0.0.1:7070/api/state
+                  # main circuit headroom, not counting the battery's own charging; 2000W without circuit limit
+                  jq: >-
+                    ([.circuits // {} | .[] | select(.parent == null)][0]) as $c |
+                    if ($c.maxPower // 0) > 0
+                    then $c.maxPower - $c.power + ([0, -(.battery.power // 0)] | max) - {{ .circuitmargin }}
+                    else 2000 end
               - name: rated
                 type: float
                 config:
@@ -424,10 +439,19 @@ render: |
                     type: writemultiple
                     encoding: float32s
             script: |
-              limit := float64({{ default 0 .maxchargepower }})
               out := rated
-              if limit > 0 && limit < out { out = limit }
+              if available < out { out = available }
+              if out < 0 { out = 0 }
               out
+          - source: const
+            value: 3 # Charge from PV+AC according to the max battery power
+            set:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 0xE00D # StorageRemoteCtrl_CommandMode
+                type: writesingle
+                encoding: uint16
           - source: const
             value: 0 # W
             set:
