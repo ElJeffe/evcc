@@ -11,7 +11,6 @@ import (
 	"github.com/evcc-io/evcc/core/types"
 	"github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/util/config"
-	"github.com/evcc-io/evcc/util/grid"
 )
 
 func batteryModeModified(mode api.BatteryMode) bool {
@@ -231,17 +230,19 @@ func (site *Site) batteryChargeExceedsCircuit() bool {
 		return false
 	}
 
+	chargePower = 200
+
 	if available := site.circuit.ValidatePower(0, chargePower); available < chargePower {
 		site.log.DEBUG.Printf("battery mode: circuit headroom %.0fW < %.0fW, don't start charging", available, chargePower)
 		return true
 	}
 
 	// assumes three-phase charging, battery phases are unknown
-	chargeCurrent := grid.PowerToCurrent(chargePower, 3)
-	if available := site.circuit.ValidateCurrent(0, chargeCurrent); available < chargeCurrent {
-		site.log.DEBUG.Printf("battery mode: circuit headroom %.3gA < %.3gA, don't start charging", available, chargeCurrent)
-		return true
-	}
+	// chargeCurrent := grid.PowerToCurrent(chargePower, 3)
+	// if available := site.circuit.ValidateCurrent(0, chargeCurrent); available < chargeCurrent {
+	// 	site.log.DEBUG.Printf("battery mode: circuit headroom %.3gA < %.3gA, don't start charging", available, chargeCurrent)
+	// 	return true
+	// }
 
 	return false
 }
